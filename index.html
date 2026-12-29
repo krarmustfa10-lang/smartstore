@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>المتجر الذكي</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#0a111d;color:#fff}
+h2{color:#e8a23a;text-align:center}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px}
+button,input{font-size:18px;border-radius:14px;border:1px solid #333;background:#1c2330;color:#fff;padding:14px;width:100%;box-sizing:border-box;margin:4px 0}
+.g button{height:90px}.green{background:#15291d}.main{background:#e8a23a;color:#000}
+.p{display:none;padding:16px}.row{display:flex;justify-content:space-between;padding:8px;border-bottom:1px solid #333}
+video{width:100%;border-radius:14px}
+</style></head><body>
+<h2>المتجر الذكي</h2>
+<div id="home" class="g">
+<button onclick="show('scan')">مسح الباركود</button>
+<button onclick="show('prods')">المنتجات</button>
+<button class="green" onclick="show('debts')">دفتر الديون</button>
+<button class="green" onclick="show('pay')">تسجيل دفعة</button>
+<button onclick="show('rep')">تقرير اليوم</button>
+<button onclick="backup()">نسخ احتياطي</button>
+</div>
+
+<div id="scan" class="p"><button onclick="show('home')">رجوع</button>
+<video id="v" autoplay playsinline></video>
+<input id="code" placeholder="أو اكتب رقم الباركود" inputmode="numeric">
+<button onclick="found(code.value)">إضافة</button>
+<div id="newp" style="display:none"><p>منتج جديد، سجله:</p>
+<input id="nn" placeholder="اسم المنتج"><input id="np" placeholder="السعر" inputmode="decimal">
+<button class="main" onclick="saveNew()">حفظ وإضافة للسلة</button></div>
+<div id="cart"></div><h3 id="tot"></h3>
+<button class="main" onclick="cash()">دفع نقداً</button>
+<input id="cn" placeholder="اسم الزبون للدين"><button class="green" onclick="debt()">إضافة على الدين</button>
+<button onclick="cart=[];drawCart()">تفريغ السلة</button></div>
+
+<div id="prods" class="p"><button onclick="show('home')">رجوع</button><input id="q" placeholder="بحث" oninput="drawProds()"><div id="pl"></div></div>
+<div id="debts" class="p"><button onclick="show('home')">رجوع</button><div id="dl"></div></div>
+<div id="pay" class="p"><button onclick="show('home')">رجوع</button><input id="pn" placeholder="اسم الزبون"><input id="pa" placeholder="المبلغ" inputmode="decimal"><button class="main" onclick="payDebt()">تسجيل</button></div>
+<div id="rep" class="p"><button onclick="show('home')">رجوع</button><div id="rl"></div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let D=JSON.parse(localStorage.d||'{"p":{},"c":{},"s":[]}');
+let cart=[],cur=null,stream=null,timer=null;
+const save=()=>localStorage.d=JSON.stringify(D);
+const now=()=>new Date().toLocaleString('ar-IQ');
+function show(x){['home','scan','prods','debts','pay','rep'].forEach(i=>$(i).style.display=i==x?(i=='home'?'grid':'block'):'none');
+if(x=='scan')startCam();else stopCam();
+if(x=='prods')drawProds();if(x=='debts')drawDebts();if(x=='rep')drawRep();}
+async function startCam(){
+try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});$('v').srcObject=stream;
+if(!('BarcodeDetector' in window))return;
+const det=new BarcodeDetector();let last=0;
+timer=setInterval(async()=>{try{const r=await det.detect($('v'));if(r.length&&Date.now()-last>2000){last=Date.now();found(r[0].rawValue);}}catch(e){}},400);
+}catch(e){}}
+let AC=null;function tone(f,d,t){AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t||'sine';o.frequency.value=f;g.gain.value=0.3;o.connect(g);g.connect(AC.destination);o.start(AC.currentTime+d[0]);o.stop(AC.currentTime+d[1]);}
+function ok(){try{tone(1200,[0,0.15]);}catch(e){}navigator.vibrate&&navigator.vibrate(80);}
+function bad(){try{tone(300,[0,0.25],'square');tone(220,[0.3,0.6],'square');}catch(e){}navigator.vibrate&&navigator.vibrate([200,100,200,100,300]);}
+function stopCam(){clearInterval(timer);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
+function found(c){c=c.trim();if(!c)return;
+if(D.p[c]){cart.push({c,n:D.p[c].n,p:D.p[c].p});drawCart();$('newp').style.display='none';ok();}
+else{cur=c;$('newp').style.display='block';$('nn').focus();bad();}$('code').value='';}
+function saveNew(){const n=$('nn').value.trim(),p=parseFloat($('np').value);if(!n||isNaN(p))return alert('اكتب الاسم والسعر');
+D.p[cur]={n,p};save();cart.push({c:cur,n,p});$('nn').value=$('np').value='';$('newp').style.display='none';drawCart();}
+function drawCart(){$('cart').innerHTML=cart.map((x,i)=>`<div class="row"><span>${x.n}</span><span>${x.p} <a onclick="cart.splice(${i},1);drawCart()">✕</a></span></div>`).join('');
+$('tot').textContent='المجموع: '+cart.reduce((a,x)=>a+x.p,0);}
+const total=()=>cart.reduce((a,x)=>a+x.p,0);
+function cash(){if(!cart.length)return;D.s.push({t:now(),d:Date.now(),a:total(),k:'نقد'});save();cart=[];drawCart();alert('تم');}
+function debt(){const n=$('cn').value.trim();if(!n||!cart.length)return alert('اكتب الاسم وأضف منتجات');
+const c=D.c[n]=D.c[n]||{items:[],pays:[]};cart.forEach(x=>c.items.push({n:x.n,p:x.p,t:now()}));
+D.s.push({t:now(),d:Date.now(),a:total(),k:'دين '+n});save();cart=[];$('cn').value='';drawCart();alert('أضيف على دين '+n);}
+const bal=c=>c.items.reduce((a,x)=>a+x.p,0)-c.pays.reduce((a,x)=>a+x.a,0);
+function drawDebts(){$('dl').innerHTML=Object.keys(D.c).map(n=>`<div class="row" onclick="detail('${n}')"><b>${n}</b><span>${bal(D.c[n])}</span></div>`).join('')||'لا توجد ديون';}
+function detail(n){const c=D.c[n];$('dl').innerHTML=`<button onclick="drawDebts()">رجوع للقائمة</button><h3>${n}: ${bal(c)}</h3>`+
+c.items.map(x=>`<div class="row"><span>${x.n}<br><small>${x.t}</small></span><span>${x.p}</span></div>`).join('')+
+c.pays.map(x=>`<div class="row" style="color:#6f6"><span>دفعة<br><small>${x.t}</small></span><span>-${x.a}</span></div>`).join('');}
+function payDebt(){const n=$('pn').value.trim(),a=parseFloat($('pa').value);if(!D.c[n]||isNaN(a))return alert('تأكد من الاسم والمبلغ');
+D.c[n].pays.push({a,t:now()});D.s.push({t:now(),d:Date.now(),a,k:'دفعة '+n});save();$('pn').value=$('pa').value='';alert('الباقي: '+bal(D.c[n]));}
+function drawProds(){const q=$('q').value;$('pl').innerHTML=Object.keys(D.p).filter(c=>D.p[c].n.includes(q)).map(c=>`<div class="row"><span>${D.p[c].n}</span><span onclick="let v=prompt('السعر الجديد',${D.p[c].p});if(v){D.p['${c}'].p=+v;save();drawProds()}">${D.p[c].p} ✎</span></div>`).join('');}
+function drawRep(){const d=new Date().toDateString();const t=D.s.filter(s=>new Date(s.d).toDateString()==d);
+const sum=k=>t.filter(s=>s.k==k).reduce((a,x)=>a+x.a,0);
+$('rl').innerHTML=`<div class="row"><span>مبيعات نقد</span><span>${sum('نقد')}</span></div><div class="row"><span>مبيعات دين</span><span>${t.filter(s=>s.k.startsWith('دين')).reduce((a,x)=>a+x.a,0)}</span></div><div class="row"><span>دفعات مستلمة</span><span>${t.filter(s=>s.k.startsWith('دفعة')).reduce((a,x)=>a+x.a,0)}</span></div>`;}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)]));a.download='backup.json';a.click();}
+show('home');
+</script></body></html>
